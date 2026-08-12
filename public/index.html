@@ -1,0 +1,230 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <title>Проверка устройства</title>
+  <meta name="theme-color" content="#0E1116" />
+  <link rel="manifest" href="manifest.webmanifest" />
+  <link rel="icon" href="icon.svg" type="image/svg+xml" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="styles.css" />
+  <style>
+    /* Экран сканирования */
+    .scan { text-align: center; padding: 40px 0; }
+    .scan .ring {
+      width: 92px; height: 92px; margin: 0 auto 22px; border-radius: 50%;
+      border: 2px solid var(--line); border-top-color: var(--amber);
+      animation: spin 1s linear infinite;
+    }
+    @keyframes spin { to { transform: rotate(360deg); } }
+    .scan .status { font-family: var(--mono); font-size: 13px; color: var(--muted); letter-spacing: .04em; min-height: 20px; }
+
+    /* Досье: строки появляются по очереди */
+    .field.reveal { opacity: 0; transform: translateY(6px); animation: pop .38s ease forwards; }
+    @keyframes pop { to { opacity: 1; transform: none; } }
+
+    .verdict {
+      margin: 26px 0 0; padding: 18px 20px; border-radius: 12px;
+      border: 1px solid rgba(228,87,76,.35); background: rgba(228,87,76,.08);
+    }
+    .verdict strong { color: var(--red); }
+    .count {
+      font-family: var(--mono); font-size: 13px; color: var(--amber);
+      margin: 20px 0 6px; letter-spacing: .04em;
+    }
+  </style>
+</head>
+<body>
+  <main class="wrap">
+
+    <!-- ШАГ 1. Невинный вход -->
+    <section id="start">
+      <span class="eyebrow"><span class="dot"></span>Проверка устройства</span>
+      <h1>Проверим, готов ли твой телефон к уроку</h1>
+      <p class="lead">Введи имя и нажми кнопку. Займёт секунду — обещаю, ничего страшного не случится.</p>
+      <div class="panel" style="padding:20px; display:grid; gap:12px;">
+        <input id="name" class="input" placeholder="Твоё имя или ник" autocomplete="off" />
+        <button id="go" class="btn btn--primary">Проверить устройство</button>
+      </div>
+      <p class="footnote">Это учебный стенд. Мы не трогаем твои пароли, сообщения и файлы — только то, что твой браузер и так рассказывает любому сайту.</p>
+    </section>
+
+    <!-- ШАГ 2. Сканирование -->
+    <section id="scanning" class="hidden">
+      <div class="scan panel" style="padding:36px 20px;">
+        <div class="ring"></div>
+        <div class="status" id="status">Устанавливаю соединение…</div>
+      </div>
+    </section>
+
+    <!-- ШАГ 3. Досье -->
+    <section id="dossier" class="hidden">
+      <span class="eyebrow"><span class="dot"></span>Досье собрано · <span id="srcLabel"></span></span>
+      <h1 id="gotchaTitle">Вот что ты рассказал о себе.</h1>
+      <p class="lead">Ты ничего не заполнял. Ты просто открыл ссылку. Этого хватило.</p>
+      <div class="count" id="count"></div>
+      <div class="panel" style="padding:8px 20px;" id="fields"></div>
+      <div class="verdict">
+        <strong>Вывод.</strong> Сайту не нужно тебя «взламывать», чтобы узнать модель телефона, город, язык и заряд батареи. Дальше разберём, как это работает и как защищаться.
+      </div>
+      <p class="footnote">Твой ответ ушёл на дашборд учителя — так же, как реальные данные утекают на сервер, о котором ты не думал.</p>
+    </section>
+
+  </main>
+
+  <script>
+  // ── Простое определение устройства из user-agent (для показа) ──
+  function guessDevice(ua) {
+    let os = "неизвестно", device = "неизвестно";
+    if (/android/i.test(ua)) { os = "Android"; const m = ua.match(/;\s?([^;)]+)\sBuild/i) || ua.match(/Android[^;]+;\s?([^;)]+)\)/i); if (m) device = m[1].trim(); }
+    else if (/iphone/i.test(ua)) { os = "iOS"; device = "iPhone"; }
+    else if (/ipad/i.test(ua)) { os = "iPadOS"; device = "iPad"; }
+    else if (/windows/i.test(ua)) { os = "Windows"; device = "ПК"; }
+    else if (/mac os x/i.test(ua)) { os = "macOS"; device = "Mac"; }
+    else if (/linux/i.test(ua)) { os = "Linux"; device = "ПК"; }
+    let browser = "браузер";
+    if (/edg/i.test(ua)) browser = "Edge";
+    else if (/chrome/i.test(ua)) browser = "Chrome";
+    else if (/firefox/i.test(ua)) browser = "Firefox";
+    else if (/safari/i.test(ua)) browser = "Safari";
+    return { os, device, browser };
+  }
+
+  // ── Canvas-отпечаток: показываем, что тебя опознают без cookie ──
+  function canvasHash() {
+    try {
+      const c = document.createElement("canvas");
+      const ctx = c.getContext("2d");
+      ctx.textBaseline = "top"; ctx.font = "16px 'Arial'";
+      ctx.fillStyle = "#f60"; ctx.fillRect(0, 0, 120, 40);
+      ctx.fillStyle = "#069"; ctx.fillText("след, 🔒 " + navigator.userAgent.slice(0, 20), 2, 15);
+      const data = c.toDataURL();
+      let h = 0; for (let i = 0; i < data.length; i++) { h = (h * 31 + data.charCodeAt(i)) >>> 0; }
+      return "FP-" + h.toString(16).toUpperCase().padStart(8, "0");
+    } catch { return "недоступно"; }
+  }
+
+  // ── Собираем отпечаток ─────────────────────────────────────────
+  async function collect() {
+    const ua = navigator.userAgent;
+    const d = guessDevice(ua);
+    const s = window.screen || {};
+    const conn = navigator.connection || {};
+    let battery = null;
+    try {
+      if (navigator.getBattery) {
+        const b = await navigator.getBattery();
+        battery = { level: Math.round(b.level * 100), charging: b.charging };
+      }
+    } catch {}
+
+    // Примерный город по IP — best effort, внешний сервис может быть недоступен.
+    let geo = null;
+    try {
+      const r = await fetch("https://ipapi.co/json/", { signal: AbortSignal.timeout(3500) });
+      if (r.ok) { const j = await r.json(); geo = { city: j.city, region: j.region, country: j.country_name, org: j.org, ip: j.ip }; }
+    } catch {}
+
+    return {
+      device: d.device, os: d.os, browser: d.browser,
+      language: navigator.language,
+      languages: (navigator.languages || []).join(", "),
+      timezone: Intl.DateTimeFormat().resolvedOptions().timeZone,
+      localTime: new Date().toLocaleString("ru-RU"),
+      screen: `${s.width}×${s.height} @${window.devicePixelRatio || 1}x`,
+      colorDepth: (s.colorDepth || "?") + " бит",
+      cores: navigator.hardwareConcurrency || "?",
+      memory: navigator.deviceMemory ? navigator.deviceMemory + " ГБ" : "скрыто",
+      touch: (navigator.maxTouchPoints || 0) > 0 ? "да (" + navigator.maxTouchPoints + " касаний)" : "нет",
+      network: conn.effectiveType ? `${conn.effectiveType}${conn.downlink ? ", ~" + conn.downlink + " Мбит/с" : ""}` : "скрыто",
+      battery: battery ? `${battery.level}%${battery.charging ? ", заряжается" : ""}` : "скрыто",
+      doNotTrack: navigator.doNotTrack === "1" ? "включён" : "выключен",
+      referrer: document.referrer || "прямой заход",
+      fingerprint: canvasHash(),
+      geo,
+    };
+  }
+
+  // ── Порядок и подсветка строк в досье ──────────────────────────
+  const ROWS = [
+    ["Устройство",        (f) => `${f.device}`, "hot"],
+    ["Система",           (f) => `${f.os}, ${f.browser}`, ""],
+    ["Твой город (по IP)",(f) => f.geo?.city ? `${f.geo.city}, ${f.geo.country}` : "не определился", "leak"],
+    ["Провайдер / сеть",  (f) => f.geo?.org || f.network, "leak"],
+    ["Часовой пояс",      (f) => f.timezone, ""],
+    ["Язык",              (f) => f.language, ""],
+    ["Экран",             (f) => `${f.screen}, ${f.colorDepth}`, ""],
+    ["Батарея",           (f) => f.battery, "hot"],
+    ["Заряд сети",        (f) => f.network, ""],
+    ["Ядер / память",     (f) => `${f.cores} / ${f.memory}`, ""],
+    ["Сенсорный ввод",    (f) => f.touch, ""],
+    ["Отпечаток браузера",(f) => f.fingerprint, "leak"],
+    ["Местное время",     (f) => f.localTime, ""],
+  ];
+
+  const $ = (id) => document.getElementById(id);
+
+  // ── Откуда зашёл: приложение или сайт ──────────────────────────
+  // Приложение = запущено как установленное (standalone) ИЛИ ссылка помечена ?src=app
+  // (именно такую ссылку грузит PWA и APK-обёртка). Иначе — обычный сайт.
+  function detectSource() {
+    const p = new URLSearchParams(location.search);
+    if (p.get("src") === "app") return "app";
+    if (p.get("src") === "site") return "site";
+    const standalone = window.matchMedia("(display-mode: standalone)").matches
+      || window.navigator.standalone === true;
+    return standalone ? "app" : "site";
+  }
+  const SOURCE = detectSource();
+
+  async function run() {
+    const name = ($("name").value || "Аноним").trim().slice(0, 40);
+    $("start").classList.add("hidden");
+    $("scanning").classList.remove("hidden");
+
+    const steps = ["Устанавливаю соединение…","Читаю параметры браузера…","Определяю сеть и местоположение…","Снимаю отпечаток устройства…"];
+    let i = 0;
+    const t = setInterval(() => { $("status").textContent = steps[i % steps.length]; i++; }, 600);
+
+    const fp = await collect();
+    clearInterval(t);
+
+    // Отправляем на сервер учителя (то же, что делает любой трекер).
+    try {
+      await fetch("/api/collect", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ name, source: SOURCE, ua: navigator.userAgent, fp }),
+      });
+    } catch {}
+
+    // Показываем досье.
+    $("scanning").classList.add("hidden");
+    $("dossier").classList.remove("hidden");
+    $("gotchaTitle").textContent = `${name}, вот что ты рассказал о себе.`;
+    $("srcLabel").textContent = SOURCE === "app" ? "вход через приложение" : "вход через сайт";
+
+    const box = $("fields");
+    const known = ROWS.map(([k, fn, cls]) => [k, fn(fp), cls]).filter(([, v]) => v && v !== "скрыто" && v !== "не определился");
+    $("count").textContent = `// собрано параметров: ${known.length} — и ни одного ты не вводил`;
+
+    known.forEach(([k, v, cls], idx) => {
+      const row = document.createElement("div");
+      row.className = "field reveal";
+      row.style.animationDelay = (idx * 90) + "ms";
+      row.innerHTML = `<div class="k">${k}</div><div class="v ${cls}">${String(v).replace(/</g, "&lt;")}</div>`;
+      box.appendChild(row);
+    });
+  }
+
+  $("go").addEventListener("click", run);
+  $("name").addEventListener("keydown", (e) => { if (e.key === "Enter") run(); });
+
+  // PWA: тихо регистрируем service worker, чтобы стенд ставился «как приложение».
+  if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(() => {});
+  </script>
+</body>
+</html>

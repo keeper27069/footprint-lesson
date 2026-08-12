@@ -1,0 +1,192 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Дашборд учителя · Цифровой след</title>
+  <meta name="theme-color" content="#0E1116" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="styles.css" />
+  <style>
+    .bar { display: flex; flex-wrap: wrap; gap: 16px; align-items: flex-end; justify-content: space-between; margin-bottom: 18px; }
+    .counts { display: flex; gap: 22px; margin-top: 10px; }
+    .counts .c { font-family: var(--mono); font-size: 12px; color: var(--muted); letter-spacing: .04em; }
+    .counts .c b { display: block; font-size: 26px; color: var(--text); letter-spacing: 0; }
+    .counts .c.site b { color: var(--amber); }
+    .counts .c.app  b { color: var(--green); }
+    .live { display: inline-flex; align-items: center; gap: 7px; font-family: var(--mono); font-size: 12px; color: var(--green); }
+    .live .pulse { width: 8px; height: 8px; border-radius: 50%; background: var(--green); animation: pulse 1.4s ease-in-out infinite; }
+    @keyframes pulse { 0%,100% { opacity: .35; } 50% { opacity: 1; box-shadow: 0 0 10px var(--green); } }
+
+    .filters { display: flex; gap: 8px; margin-bottom: 20px; flex-wrap: wrap; }
+    .chip {
+      font-family: var(--mono); font-size: 12px; letter-spacing: .04em;
+      padding: 8px 14px; border-radius: 999px; cursor: pointer;
+      background: var(--ink-2); border: 1px solid var(--line); color: var(--muted);
+      transition: border-color .15s, color .15s, background .15s;
+    }
+    .chip:hover { border-color: var(--muted); }
+    .chip.active { color: var(--ink); background: var(--amber); border-color: var(--amber); }
+    .chip.active.app { background: var(--green); border-color: var(--green); }
+
+    .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 14px; }
+    .card { padding: 16px 18px; animation: cardin .35s ease; }
+    @keyframes cardin { from { opacity: 0; transform: translateY(8px); } }
+    .card .head { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 2px; }
+    .card h3 { margin: 0; font-size: 17px; }
+    .tag {
+      font-family: var(--mono); font-size: 10px; letter-spacing: .08em; text-transform: uppercase;
+      padding: 4px 9px; border-radius: 999px; white-space: nowrap;
+    }
+    .tag.site { color: var(--amber); border: 1px solid rgba(245,179,60,.4); background: rgba(245,179,60,.08); }
+    .tag.app  { color: var(--green); border: 1px solid rgba(95,185,142,.4); background: rgba(95,185,142,.08); }
+    .card .meta { font-family: var(--mono); font-size: 11px; color: var(--muted); margin: 4px 0 12px; }
+    .row { display: flex; justify-content: space-between; gap: 10px; padding: 5px 0; border-bottom: 1px dashed var(--line); }
+    .row:last-child { border-bottom: 0; }
+    .row .k { font-size: 12px; color: var(--muted); }
+    .row .v { font-family: var(--mono); font-size: 12px; text-align: right; }
+    .row .v.leak { color: var(--red); }
+    .row .v.hot { color: var(--amber); }
+
+    .empty { color: var(--muted); text-align: center; padding: 60px 20px; font-family: var(--mono); }
+    #gate .panel { padding: 22px; max-width: 380px; display: grid; gap: 12px; }
+  </style>
+</head>
+<body>
+  <main class="wrap wrap--wide">
+
+    <!-- Вход по ключу -->
+    <section id="gate">
+      <span class="eyebrow"><span class="dot"></span>Дашборд учителя</span>
+      <h1>Вход для учителя</h1>
+      <p class="lead">Введи ключ учителя (по умолчанию <b style="color:var(--amber)">teacher</b>, если не менял при запуске сервера).</p>
+      <div class="panel">
+        <input id="key" class="input" type="password" placeholder="Ключ учителя" />
+        <button id="enter" class="btn btn--primary">Войти</button>
+        <div id="gateErr" class="footnote" style="color:var(--red)"></div>
+      </div>
+    </section>
+
+    <!-- Дашборд -->
+    <section id="board" class="hidden">
+      <div class="bar">
+        <div>
+          <span class="eyebrow"><span class="dot"></span>Цифровой след класса</span>
+          <div class="counts">
+            <div class="c"><b id="cTotal">0</b>всего</div>
+            <div class="c site"><b id="cSite">0</b>🌐 через сайт</div>
+            <div class="c app"><b id="cApp">0</b>📱 через приложение</div>
+          </div>
+        </div>
+        <div style="display:flex; gap:10px; align-items:center;">
+          <span class="live"><span class="pulse"></span>в эфире</span>
+          <button id="clear" class="btn btn--ghost">Очистить</button>
+        </div>
+      </div>
+
+      <div class="filters">
+        <button class="chip active" data-f="all">Все</button>
+        <button class="chip" data-f="site">🌐 Сайт</button>
+        <button class="chip" data-f="app">📱 Приложение</button>
+      </div>
+
+      <div id="grid" class="grid"></div>
+      <div id="empty" class="empty">Пока никто не открыл. Дай ученикам ссылку — карточки появятся здесь сами.</div>
+    </section>
+
+  </main>
+
+  <script>
+  const $ = (id) => document.getElementById(id);
+  const esc = (s) => String(s ?? "").replace(/</g, "&lt;");
+  let KEY = "";
+  let records = [];      // всё, что пришло
+  let filter = "all";    // all | site | app
+
+  function card(rec) {
+    const f = rec.fp || {};
+    const geo = f.geo || {};
+    const isApp = rec.source === "app";
+    const rows = [
+      ["Устройство", `${f.device || "?"} · ${f.os || "?"}`, "hot"],
+      ["Город (по IP)", geo.city ? `${geo.city}, ${geo.country || ""}` : "—", "leak"],
+      ["IP-адрес", rec.ip || "—", "leak"],
+      ["Провайдер", geo.org || f.network || "—", ""],
+      ["Часовой пояс", f.timezone || "—", ""],
+      ["Батарея", f.battery || "—", "hot"],
+      ["Отпечаток", f.fingerprint || "—", "leak"],
+    ];
+    const t = new Date(rec.at).toLocaleTimeString("ru-RU");
+    const el = document.createElement("div");
+    el.className = "panel card";
+    el.innerHTML = `
+      <div class="head">
+        <h3>${esc(rec.name)}</h3>
+        <span class="tag ${isApp ? "app" : "site"}">${isApp ? "📱 приложение" : "🌐 сайт"}</span>
+      </div>
+      <div class="meta">${t} · ${esc(f.browser || "")}</div>
+      ${rows.map(([k, v, c]) => `<div class="row"><span class="k">${k}</span><span class="v ${c}">${esc(v)}</span></div>`).join("")}
+    `;
+    return el;
+  }
+
+  function render() {
+    const grid = $("grid");
+    grid.innerHTML = "";
+    const shown = records.filter((r) => filter === "all" || (r.source || "site") === filter);
+    shown.slice().reverse().forEach((r) => grid.appendChild(card(r)));
+
+    const total = records.length;
+    const site = records.filter((r) => (r.source || "site") === "site").length;
+    const app = records.filter((r) => r.source === "app").length;
+    $("cTotal").textContent = total;
+    $("cSite").textContent = site;
+    $("cApp").textContent = app;
+    $("empty").classList.toggle("hidden", shown.length > 0);
+    if (!total) $("empty").textContent = "Пока никто не открыл. Дай ученикам ссылку — карточки появятся здесь сами.";
+    else if (!shown.length) $("empty").textContent = "В этом фильтре пока пусто.";
+  }
+
+  async function boot(key) {
+    const res = await fetch(`/api/records?key=${encodeURIComponent(key)}`);
+    if (res.status === 401) throw new Error("Неверный ключ");
+    records = await res.json();
+    KEY = key;
+    try { localStorage.setItem("teacherKey", key); } catch {}
+    $("gate").classList.add("hidden");
+    $("board").classList.remove("hidden");
+    render();
+
+    const src = new EventSource(`/api/stream?key=${encodeURIComponent(key)}`);
+    src.addEventListener("record", (e) => { records.push(JSON.parse(e.data)); render(); });
+    src.addEventListener("clear", () => { records = []; render(); });
+  }
+
+  document.querySelectorAll(".chip").forEach((chip) => {
+    chip.addEventListener("click", () => {
+      filter = chip.dataset.f;
+      document.querySelectorAll(".chip").forEach((c) => c.classList.remove("active", "app"));
+      chip.classList.add("active");
+      if (filter === "app") chip.classList.add("app");
+      render();
+    });
+  });
+
+  $("enter").addEventListener("click", async () => {
+    $("gateErr").textContent = "";
+    try { await boot($("key").value.trim()); }
+    catch { $("gateErr").textContent = "Ключ не подошёл. Проверь настройку сервера."; }
+  });
+  $("key").addEventListener("keydown", (e) => { if (e.key === "Enter") $("enter").click(); });
+
+  $("clear").addEventListener("click", async () => {
+    if (!confirm("Очистить список перед новым классом?")) return;
+    await fetch(`/api/clear?key=${encodeURIComponent(KEY)}`, { method: "POST" });
+  });
+
+  try { const saved = localStorage.getItem("teacherKey"); if (saved) boot(saved).catch(() => {}); } catch {}
+  </script>
+</body>
+</html>

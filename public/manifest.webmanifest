@@ -1,0 +1,12 @@
+{
+  "name": "Цифровой след — проверка устройства",
+  "short_name": "Цифровой след",
+  "description": "Учебный стенд: что о тебе видно, стоит лишь открыть ссылку.",
+  "start_url": "./index.html?src=app",
+  "display": "standalone",
+  "background_color": "#0E1116",
+  "theme_color": "#0E1116",
+  "icons": [
+    { "src": "icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any maskable" }
+  ]
+}

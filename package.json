@@ -1,0 +1,16 @@
+{
+  "name": "digital-footprint-demo",
+  "version": "1.0.0",
+  "description": "Учебный gotcha-стенд: что о тебе видно, стоит лишь открыть ссылку. Плюс живой дашборд для учителя.",
+  "type": "module",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js"
+  },
+  "engines": {
+    "node": ">=18"
+  },
+  "dependencies": {
+    "express": "^4.19.2"
+  }
+}
